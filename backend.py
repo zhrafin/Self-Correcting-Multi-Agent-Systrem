@@ -22,10 +22,11 @@ def effective_model(direct_model: str) -> str:
     return direct_model
 
 
-def build_model() -> ChatGroq:
+def build_model(model_name: str) -> ChatGroq:
 
     return ChatGroq(
-        model= "llama-3.1-8b-instant",
+        model= model_name,
+        api_key=os.getenv("GROQ_API_KEY"),
         temperature= 0,
         max_retries= 2,
         timeout = 90,
@@ -212,7 +213,14 @@ builder.add_edge("reviser", "reviewer")
 graph = builder.compile()
 
 
-
+def get_runtime_info() -> dict:
+    return {
+        "provider": "ChatGroq",
+        "writer_model": WRITER_MODEL,
+        "reviewer_model": REVIEWER_MODEL,
+        "reviser_model": REVISER_MODEL,
+        "max_revisions": MAX_REVISIONS,
+    }
 
 def run_workflow(topic: str):
     """Run the graph and return data that both the CLI and FastAPI UI can use."""
@@ -247,13 +255,14 @@ def run_workflow(topic: str):
                     "model": model_for_agent,
                 }
             )
-
+    info = get_runtime_info()
     return {
         "topic": topic,
         "events": events,
         "final_answer": final_state["draft"],
         "final_decision": final_state["decision"],
         "revision_count": final_state["revision_count"],
+        **info,
 
     }
 
