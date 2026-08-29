@@ -142,4 +142,3 @@ If any rule fails, the Reviewer sends feedback to the Reviser Agent.
 * JavaScript
 
 ```
-```
