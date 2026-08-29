@@ -87,7 +87,6 @@ def parse_review(raw_text: str) -> Review:
     try:
         payload = json.loads(text)
     except json.JSONDecodeError:
-        # Small recovery path if the model surrounds the JSON with prose.
         match = re.search(r"\{.*\}", text, flags=re.DOTALL)
         if not match:
             raise ValueError(f"Reviewer returned invalid JSON: {raw_text}")
@@ -214,3 +213,54 @@ graph = builder.compile()
 
 
 
+
+def run_workflow(topic: str):
+    """Run the graph and return data that both the CLI and FastAPI UI can use."""
+    initial_state: State = {
+        "topic": topic,
+        "draft": "",
+        "feedback": "",
+        "decision": "",
+        "revision_count": 0,
+    }
+
+    final_state = initial_state.copy()
+    events = []
+
+    for update in graph.stream(initial_state, stream_mode="updates"):
+        for node_name, values in update.items():
+            final_state.update(values)
+            model_for_agent = {
+                "writer": effective_model(WRITER_MODEL),
+                "reviewer": effective_model(REVIEWER_MODEL),
+                "reviser": effective_model(REVISER_MODEL),
+            }.get(node_name, DEFAULT_MODEL)
+
+            events.append(
+                {
+                    "agent": node_name,
+                    "draft": values.get("draft", ""),
+                    "decision": values.get("decision", ""),
+                    "feedback": values.get("feedback", ""),
+                    "revision_count": final_state["revision_count"],
+                    "provider": "DigitalOcean Serverless Inference",
+                    "model": model_for_agent,
+                }
+            )
+
+    return {
+        "topic": topic,
+        "events": events,
+        "final_answer": final_state["draft"],
+        "final_decision": final_state["decision"],
+        "revision_count": final_state["revision_count"],
+
+    }
+
+
+
+if __name__ == "__main__":
+    topic = input("Enter a topic (example: What is an AI agent?): ").strip()
+    if not topic:
+        topic = "What is an AI agent?"
+    
