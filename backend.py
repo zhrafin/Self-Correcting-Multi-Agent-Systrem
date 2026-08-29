@@ -40,6 +40,7 @@ def reviewer_model() -> ChatGroq:
 def reviser_model() -> ChatGroq:
     return build_model(REVISER_MODEL)
 
+
 class Review(BaseModel):
     decision: Literal["PASS", "REVISE"] = Field(
         description="PASS only if the answer satisfies every review rule; otherwise REVISE."
@@ -55,5 +56,161 @@ class State(TypedDict):
     feedback: str # reviewr agent er jonno
     decision: str
     revision_count: str
+
+
+def content_to_text(content) -> str:
+    """Normalize LangChain response content to plain text."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for item in content:
+            if isinstance(item, dict):
+                text = item.get("text") or item.get("content")
+                if text:
+                    parts.append(str(text))
+            else:
+                parts.append(str(item))
+        return "\n".join(parts).strip()
+    return str(content)
+
+
+
+
+
+def parse_review(raw_text: str) -> Review:
+    """Parse strict reviewer JSON without depending on provider-specific tools."""
+    text = raw_text.strip()
+    text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```$", "", text)
+
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError:
+        # Small recovery path if the model surrounds the JSON with prose.
+        match = re.search(r"\{.*\}", text, flags=re.DOTALL)
+        if not match:
+            raise ValueError(f"Reviewer returned invalid JSON: {raw_text}")
+        payload = json.loads(match.group(0))
+
+    try:
+        review = Review.model_validate(payload)
+    except ValidationError as exc:
+        raise ValueError(f"Reviewer returned an invalid review object: {payload}") from exc
+
+
+    if review.decision == "PASS":
+        review.feedback = ""
+    return review
+
+
+
+def writer(state: State):
+    response = writer_model().invoke(
+        [
+            {
+                "role": "system",
+                "content": (
+                    "You are the WRITER agent in a self-correcting multi-agent system. "
+                    "You are a beginner-friendly teacher. Explain the topic in 120-160 words. "
+                    "Use simple language, one everyday analogy, and one tiny example."
+                ),
+            },
+            {"role": "user", "content": f"Explain: {state['topic']}"},
+        ]
+    )
+    return {
+        "draft": content_to_text(response.content),
+        "feedback": "",
+        "decision": "",
+        "revision_count": 0,
+    }
+
+
+
+
+def reviewer(state: State):
+    response = reviewer_model().invoke(
+        [
+            {
+                "role": "system",
+                "content": (
+                    "You are the REVIEWER agent in a self-correcting multi-agent system. "
+                    "Check the answer using ONLY these rules:\n"
+                    "1. It is easy for a beginner.\n"
+                    "2. It contains an everyday analogy.\n"
+                    "3. It contains a tiny concrete example.\n"
+                    "4. It stays focused on the requested topic.\n"
+                    "If any rule fails, choose REVISE and give one or two precise improvements.\n\n"
+                    "Return ONLY valid JSON in exactly this shape:\n"
+                    '{"decision":"PASS|REVISE","feedback":"..."}\n'
+                    "When the decision is PASS, feedback must be an empty string."
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"Topic: {state['topic']}\n\nAnswer:\n{state['draft']}",
+            },
+        ]
+    )
+    review = parse_review(content_to_text(response.content))
+    return {"decision": review.decision, "feedback": review.feedback}
+
+
+
+
+
+def reviser(state: State):
+    response = reviser_model().invoke(
+        [
+            {
+                "role": "system",
+                "content": (
+                    "You are the REVISER agent in a self-correcting multi-agent system. "
+                    "Improve the answer using the reviewer feedback. Keep it beginner-friendly "
+                    "and concise. Return only the improved answer."
+                ),
+            },
+            {
+                "role": "user",
+                "content": (
+                    f"Topic: {state['topic']}\n\n"
+                    f"Current answer:\n{state['draft']}\n\n"
+                    f"Reviewer feedback:\n{state['feedback']}"
+                ),
+            },
+        ]
+    )
+    return {
+        "draft": content_to_text(response.content),
+        "revision_count": state["revision_count"] + 1,
+    }
+
+
+def route_after_review(state: State):
+    """The original self-correction loop controller."""
+    if state["decision"] == "PASS":
+        return "done"
+    if state["revision_count"] >= MAX_REVISIONS:
+        return "done"
+    return "revise"
+
+
+
+
+builder = StateGraph(State)
+builder.add_node("writer", writer)
+builder.add_node("reviewer", reviewer)
+builder.add_node("reviser", reviser)
+builder.add_edge(START, "writer")
+builder.add_edge("writer", "reviewer")
+builder.add_conditional_edges(
+    "reviewer",
+    route_after_review,
+    {"revise": "reviser", "done": END},
+)
+builder.add_edge("reviser", "reviewer")
+graph = builder.compile()
+
 
 
