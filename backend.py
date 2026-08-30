@@ -18,7 +18,7 @@ REVISER_MODEL = os.getenv("DO_REVISER_MODEL", "DEFAULT_MODEL")
 
 MAX_REVISIONS = int(os.getenv("MAX_REVISIONS", "3"))
 
-
+# built the model
 def build_model(model_name: str) -> ChatGroq:
 
     return ChatGroq(
