@@ -265,7 +265,7 @@ def run_workflow(topic: str):
                     "decision": values.get("decision", ""),
                     "feedback": values.get("feedback", ""),
                     "revision_count": final_state["revision_count"],
-                    "provider": "DigitalOcean Serverless Inference",
+                    "provider": "",
                     "model": model_for_agent,
                 }
             )
