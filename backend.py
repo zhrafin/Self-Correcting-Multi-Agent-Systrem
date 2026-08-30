@@ -49,7 +49,7 @@ class Review(BaseModel):
 
 #egula shob graph er nodes
 class State(TypedDict):
-    topic: str
+    topic: str #user query
     draft: str
     feedback: str # reviewr agent er jonno
     decision: str
@@ -99,7 +99,7 @@ def parse_review(raw_text: str) -> Review:
 
 
     try:
-        review = Review.model_validate(review_data) #data format thik ase naki. 
+        review = Review.model_validate(review_data) #data format thik ase naki sheta check using pydantic mode_validate 
 
     except ValidationError:
         raise ValueError(
@@ -164,7 +164,10 @@ def reviewer(state: State):
         ]
     )
     review = parse_review(content_to_text(response.content))
-    return {"decision": review.decision, "feedback": review.feedback}
+    return {
+            "decision": review.decision, 
+            "feedback": review.feedback
+    }
 
 
 
@@ -197,8 +200,9 @@ def reviser(state: State):
     }
 
 
+# review korar por
 def route_after_review(state: State):
-    """The original self-correction loop controller."""
+    """self-correction loop controller function."""
     if state["decision"] == "PASS":
         return "done"
     if state["revision_count"] >= MAX_REVISIONS:
