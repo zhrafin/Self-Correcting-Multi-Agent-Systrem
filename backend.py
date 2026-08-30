@@ -10,16 +10,13 @@ from pydantic import BaseModel, Field, ValidationError
 
 load_dotenv()
 
-
+# multi agent er jonno multiple, models niye ashchi
 DEFAULT_MODEL = os.getenv("DO_MODEL", "llama-3.1-8b-instant")
 WRITER_MODEL = os.getenv("DO_WRITER_MODEL", "DEFAULT_MODEL")
 REVIEWER_MODEL = os.getenv("DO_REVIEWER_MODEL", "DEFAULT_MODEL")
 REVISER_MODEL = os.getenv("DO_REVISER_MODEL", "DEFAULT_MODEL")
 
 MAX_REVISIONS = int(os.getenv("MAX_REVISIONS", "3"))
-
-def effective_model(direct_model: str) -> str:
-    return direct_model
 
 
 def build_model(model_name: str) -> ChatGroq:
@@ -239,9 +236,9 @@ def run_workflow(topic: str):
         for node_name, values in update.items():
             final_state.update(values)
             model_for_agent = {
-                "writer": effective_model(WRITER_MODEL),
-                "reviewer": effective_model(REVIEWER_MODEL),
-                "reviser": effective_model(REVISER_MODEL),
+                "writer": WRITER_MODEL,
+                "reviewer": REVIEWER_MODEL,
+                "reviser": REVISER_MODEL,
             }.get(node_name, DEFAULT_MODEL)
 
             events.append(
