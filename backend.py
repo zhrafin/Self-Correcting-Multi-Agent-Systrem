@@ -18,7 +18,7 @@ REVISER_MODEL = os.getenv("DO_REVISER_MODEL", "DEFAULT_MODEL")
 
 MAX_REVISIONS = int(os.getenv("MAX_REVISIONS", "3"))
 
-# built the model
+# built the model ekhane  amra writer reviser and reviewr tin tai create korte
 def build_model(model_name: str) -> ChatGroq:
 
     return ChatGroq(
@@ -47,7 +47,7 @@ class Review(BaseModel):
         description="Short, specific feedback. EMpty string when decision is PASS"
     )
 
-
+#egula shob graph er nodes
 class State(TypedDict):
     topic: str
     draft: str
@@ -74,30 +74,43 @@ def content_to_text(content) -> str:
 
 
 
-
-
+# reviewer er text niye oitake check kore correct format e deya
 def parse_review(raw_text: str) -> Review:
-    """Parse strict reviewer JSON without depending on provider-specific tools."""
+    """
+    Convert reviewer AI response into a validated Review object.
+    """
+
+    # Remove extra spaces
     text = raw_text.strip()
-    text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
-    text = re.sub(r"\s*```$", "", text)
 
+    # Step 2: Remove ```json and ```
+    text = text.replace("```json", "")
+    text = text.replace("```", "")
+    text = text.strip()
+
+    # Convert JSON text into Python dictionary
     try:
-        payload = json.loads(text)
+        review_data = json.loads(text)
+
     except json.JSONDecodeError:
-        match = re.search(r"\{.*\}", text, flags=re.DOTALL)
-        if not match:
-            raise ValueError(f"Reviewer returned invalid JSON: {raw_text}")
-        payload = json.loads(match.group(0))
+        raise ValueError(
+            "Reviewer did not return valid JSON."
+        )
+
 
     try:
-        review = Review.model_validate(payload)
-    except ValidationError as exc:
-        raise ValueError(f"Reviewer returned an invalid review object: {payload}") from exc
+        review = Review.model_validate(review_data) #data format thik ase naki. 
 
+    except ValidationError:
+        raise ValueError(
+            "Reviewer returned the wrong data format."
+        )
 
-    if review.decision == "PASS":
+   
+    if review.decision == "PASS": # decision pass ashle feedback lagbe na
         review.feedback = ""
+
+    
     return review
 
 
